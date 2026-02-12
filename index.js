@@ -8,58 +8,60 @@ dotenv.config();
 const app = express();
 
 /* =======================
-   MIDDLEWARE
+   CORS CONFIG (IMPORTANT)
 ======================= */
 
-// Allow requests from frontend and production
 const allowedOrigins = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
-  // Add your production frontend URL here
-  "https://your-frontend-domain.com"
+  "https://student-management-system-77ec.onrender.com"
 ];
 
 app.use(
   cors({
-    origin: allowedOrigins,
+    origin: function (origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error("CORS not allowed"));
+      }
+    },
     methods: ["GET", "POST", "PUT", "DELETE"],
-    credentials: false,
   })
 );
 
-// Parse JSON requests
 app.use(express.json());
 
 /* =======================
-   DATABASE CONNECTION
+   DATABASE
 ======================= */
 
 const mongoURI = process.env.MONGO_URI;
 
 if (!mongoURI) {
-  console.error("❌ MONGO_URI is not set in environment variables");
-  process.exit(1); // Stop server if no DB URI
+  console.error("❌ MONGO_URI missing");
+  process.exit(1);
 }
 
 mongoose
   .connect(mongoURI)
   .then(() => console.log("✅ MongoDB connected"))
   .catch((err) => {
-    console.error("❌ MongoDB connection error:", err);
-    process.exit(1); // Stop server if DB fails
+    console.error("❌ MongoDB error:", err);
+    process.exit(1);
   });
 
 /* =======================
-   SCHEMA & MODEL
+   MODEL
 ======================= */
 
 const studentSchema = new mongoose.Schema(
   {
     fullName: { type: String, required: true },
     email: { type: String, required: true },
-    age: { type: Number },
-    course: { type: String },
-    status: { type: String },
+    age: Number,
+    course: String,
+    status: String,
   },
   { timestamps: true }
 );
@@ -71,64 +73,47 @@ const Student = mongoose.model("Student", studentSchema);
 ======================= */
 
 app.get("/", (req, res) => {
-  res.send("✅ Student Management System Backend is running!");
-});
-
-app.get("/health", (req, res) => {
-  res.json({ status: "OK" });
+  res.send("✅ Backend running");
 });
 
 app.get("/students", async (req, res) => {
   try {
     const students = await Student.find();
     res.json(students);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch students" });
+  } catch {
+    res.status(500).json({ error: "Fetch failed" });
   }
 });
 
 app.post("/students", async (req, res) => {
   try {
-    const student = new Student(req.body);
-    await student.save();
+    const student = await Student.create(req.body);
     res.status(201).json(student);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to create student" });
+  } catch {
+    res.status(500).json({ error: "Create failed" });
   }
 });
 
 app.put("/students/:id", async (req, res) => {
   try {
-    const student = await Student.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-    });
-    if (!student) return res.status(404).json({ error: "Student not found" });
+    const student = await Student.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      { new: true }
+    );
     res.json(student);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to update student" });
+  } catch {
+    res.status(500).json({ error: "Update failed" });
   }
 });
 
 app.delete("/students/:id", async (req, res) => {
   try {
-    const student = await Student.findByIdAndDelete(req.params.id);
-    if (!student) return res.status(404).json({ error: "Student not found" });
-    res.json({ message: "Student deleted successfully" });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to delete student" });
+    await Student.findByIdAndDelete(req.params.id);
+    res.json({ message: "Deleted" });
+  } catch {
+    res.status(500).json({ error: "Delete failed" });
   }
-});
-
-/* =======================
-   404 HANDLER
-======================= */
-
-app.use((req, res) => {
-  res.status(404).json({ message: "Route not found" });
 });
 
 /* =======================
@@ -136,7 +121,6 @@ app.use((req, res) => {
 ======================= */
 
 const PORT = process.env.PORT || 8080;
-
-app.listen(PORT, () => {
-  console.log(`🚀 Server running on port ${PORT}`);
-});
+app.listen(PORT, () =>
+  console.log(`🚀 Server running on port ${PORT}`)
+);
